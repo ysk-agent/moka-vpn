@@ -212,10 +212,14 @@ class ProxyExtension(
         private const val RETRY_INTERVAL_SECONDS = 15L
 
         /**
-         * Source addresses allowed to use the proxy (and, via this
-         * same set, the ADB control endpoint) — Moriya's own devices
-         * (muse-2, muse-1, m1, moto, moto-g05) plus loopback for
-         * on-device clients.
+         * Exact source addresses allowed by name — Moriya's own
+         * devices plus loopback for on-device clients. The ADB
+         * control endpoint uses this set as-is. The forward proxy
+         * additionally accepts any tailnet source (100.64.0.0/10)
+         * since v1.5.2, for ephemeral nodes whose address changes
+         * per instance; reachability to the proxy port is then
+         * governed by the tailnet ACL (see
+         * ProxyProtocol.isAllowedProxySource).
          *
          * Privacy rule (Moriya, 2026-11-16): no tailnet address of a
          * real device may appear in this public source tree, not

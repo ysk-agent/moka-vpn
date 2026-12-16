@@ -116,7 +116,7 @@ class ProxyServerCore(
 
     private fun handle(client: Socket) {
         client.use { c ->
-            if (!ProxyProtocol.isAllowedSource(c.inetAddress?.hostAddress, allowedSources)) {
+            if (!ProxyProtocol.isAllowedProxySource(c.inetAddress?.hostAddress, allowedSources)) {
                 rejected.incrementAndGet()
                 writeSimple(c, 403, "Forbidden")
                 return

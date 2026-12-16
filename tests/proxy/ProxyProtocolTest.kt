@@ -134,6 +134,17 @@ fun main() {
         !ProxyProtocol.isAllowedSource("192.0.2.99", allowed),
     )
 
+    // -- isAllowedProxySource (v1.5.2: tailnet range for ephemeral nodes) --
+    check("proxy tailnet low edge", ProxyProtocol.isAllowedProxySource("100.64.0.1", allowed))
+    check("proxy tailnet high edge", ProxyProtocol.isAllowedProxySource("100.127.255.254", allowed))
+    check("proxy below tailnet range", !ProxyProtocol.isAllowedProxySource("100.63.0.1", allowed))
+    check("proxy above tailnet range", !ProxyProtocol.isAllowedProxySource("100.128.0.1", allowed))
+    check("proxy exact member still allowed", ProxyProtocol.isAllowedProxySource("192.0.2.10", allowed))
+    check("proxy stranger still rejected", !ProxyProtocol.isAllowedProxySource("192.0.2.99", allowed))
+    check("proxy null source rejected", !ProxyProtocol.isAllowedProxySource(null, allowed))
+    check("proxy malformed source rejected", !ProxyProtocol.isAllowedProxySource("100.64.0", allowed))
+    check("proxy out-of-range octet rejected", !ProxyProtocol.isAllowedProxySource("100.64.0.256", allowed))
+
     // -- ipv4String (the generated allowlist's integer decoding) --
     checkEq("ipv4 integer decodes", "192.0.2.1", ProxyProtocol.ipv4String(3221225985L))
     checkEq("ipv4 integer zero", "0.0.0.0", ProxyProtocol.ipv4String(0L))

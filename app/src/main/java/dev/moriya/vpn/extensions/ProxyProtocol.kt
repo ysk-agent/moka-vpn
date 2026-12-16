@@ -114,6 +114,28 @@ object ProxyProtocol {
         sourceAddress != null && sourceAddress in allowed
 
     /**
+     * The forward-proxy decision (v1.5.2): exact allowlist members, plus
+     * any tailnet source in 100.64.0.0/10. Ephemeral nodes (for example
+     * Altare Go machines tagged `tag:altare`) receive a fresh tailnet
+     * address per instance, so an exact-IP list cannot name them; who
+     * may reach this port at all is enforced by the tailnet ACL grant
+     * for that tag. This widening applies to the proxy only — the ADB
+     * control endpoint keeps the exact list via [isAllowedSource].
+     */
+    fun isAllowedProxySource(sourceAddress: String?, allowed: Set<String>): Boolean =
+        isAllowedSource(sourceAddress, allowed) || isTailnetAddress(sourceAddress)
+
+    /** True for an IPv4 address inside the tailnet range 100.64.0.0/10. */
+    fun isTailnetAddress(sourceAddress: String?): Boolean {
+        if (sourceAddress == null) return false
+        val parts = sourceAddress.split(".")
+        if (parts.size != 4) return false
+        val octets = parts.map { it.toIntOrNull() ?: return false }
+        if (octets.any { it !in 0..255 }) return false
+        return octets[0] == 100 && octets[1] in 64..127
+    }
+
+    /**
      * Render a 32-bit IPv4 value (as carried by the CI-generated
      * allowlist, see ProxyExtension) back to dotted-quad text. The
      * allowlist travels as integers so that no device address ever
