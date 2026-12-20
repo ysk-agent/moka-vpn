@@ -23,6 +23,13 @@
          attempt failed for exactly this reason. Without the grant
          the extension only observes and reports. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <!-- Declaration only, for the power observer extension
+         (§9.10): foreground-package records via UsageStats. This
+         is special access, granted by hand in Settings > Special
+         access > Usage access; declaring it grants nothing and
+         the system never prompts for it. Without the grant the
+         observer simply omits the foreground field. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
 
     <!-- Package visibility (Android 11+): the Startup management
          extension starts phone-node's NodeService with an explicit

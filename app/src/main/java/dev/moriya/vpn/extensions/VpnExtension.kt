@@ -117,8 +117,27 @@ object Extensions {
             "entirely while the screen is off or the switch is off.",
     )
 
-    val ALL: List<ExtensionInfo> =
-        listOf(HEALTH, STARTUP_MANAGEMENT, PROXY, ADB_KEEPALIVE, SPEED_METER)
+    val POWER_OBSERVER = ExtensionInfo(
+        id = "power-observer",
+        displayName = "Power observer",
+        // Pure observation, like Health: writes only its own
+        // app-private log, opens no socket, holds no wakelock.
+        defaultEnabled = true,
+        description = "Records battery charge vs screen/charging/" +
+            "audio state every 5 minutes to an on-device log, so " +
+            "standby drain can be separated from background " +
+            "playback. No wakelock: screen-off sampling is " +
+            "opportunistic and gaps are recorded. The log stays " +
+            "on this device and is readable only through the " +
+            "token-guarded control endpoint (port 8091). " +
+            "Foreground-package records additionally need Usage " +
+            "access granted in Settings > Special access.",
+    )
+
+    val ALL: List<ExtensionInfo> = listOf(
+        HEALTH, STARTUP_MANAGEMENT, PROXY, ADB_KEEPALIVE, SPEED_METER,
+        POWER_OBSERVER,
+    )
 
     /**
      * Build the extension instances. [healthResults] is the shared
@@ -135,11 +154,22 @@ object Extensions {
     fun createAll(
         healthResults: HealthResults,
         underlyingNetwork: () -> Network?,
-    ): List<VpnExtension> = listOf(
-        HealthExtension(HEALTH, healthResults),
-        StartupManagementExtension(STARTUP_MANAGEMENT, healthResults),
-        ProxyExtension(PROXY, underlyingNetwork),
-        AdbKeepaliveExtension(ADB_KEEPALIVE, underlyingNetwork),
-        SpeedMeterExtension(SPEED_METER),
-    )
+    ): List<VpnExtension> {
+        // Power observer owns its log files; the ADB control
+        // endpoint serves retrieval through this channel, so the
+        // two extensions never reference each other (§9.10).
+        val powerObservations = PowerObservationChannel()
+        return listOf(
+            HealthExtension(HEALTH, healthResults),
+            StartupManagementExtension(STARTUP_MANAGEMENT, healthResults),
+            ProxyExtension(PROXY, underlyingNetwork),
+            AdbKeepaliveExtension(
+                ADB_KEEPALIVE, underlyingNetwork, powerObservations,
+            ),
+            SpeedMeterExtension(SPEED_METER),
+            PowerObserverExtension(
+                POWER_OBSERVER, underlyingNetwork, powerObservations,
+            ),
+        )
+    }
 }

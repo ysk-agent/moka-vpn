@@ -42,7 +42,7 @@ private fun auth(
 ): Decision = AdbControlProtocol.authorize(source, ALLOWLIST, presented, stored, method, path)
 
 fun main() {
-    // -- the three commands, allowlisted source + correct token --
+    // -- the commands, allowlisted source + correct token --
     checkEq("POST on", Decision.ALLOW_ON, auth(method = "POST", path = "/adb-enabled/on"))
     checkEq("POST off", Decision.ALLOW_OFF, auth(method = "POST", path = "/adb-enabled/off"))
     checkEq("GET status", Decision.ALLOW_STATUS, auth(method = "GET", path = "/status"))
@@ -118,6 +118,57 @@ fun main() {
     checkEq(
         "method deny -> HTTP 404",
         404, AdbControlProtocol.httpStatus(Decision.DENY_METHOD_NOT_ALLOWED),
+    )
+
+    // -- power-observations retrieval (v1.5.3, §9.10) --
+    checkEq(
+        "GET power-observations",
+        Decision.ALLOW_POWER_OBSERVATIONS,
+        auth(method = "GET", path = "/power-observations"),
+    )
+    checkEq(
+        "GET power-observations with cursor",
+        Decision.ALLOW_POWER_OBSERVATIONS,
+        auth(method = "GET", path = "/power-observations?since=boot-7:42"),
+    )
+    checkEq(
+        "POST power-observations denied",
+        Decision.DENY_METHOD_NOT_ALLOWED,
+        auth(method = "POST", path = "/power-observations?since=boot-7:42"),
+    )
+    checkEq(
+        "power route still needs token",
+        Decision.DENY_TOKEN_MISSING,
+        auth(presented = null, method = "GET", path = "/power-observations"),
+    )
+    checkEq(
+        "power route still needs allowlist",
+        Decision.DENY_SOURCE_NOT_ALLOWED,
+        auth(source = "100.99.99.99", method = "GET", path = "/power-observations"),
+    )
+    checkEq(
+        "query does not unlock other routes",
+        Decision.DENY_NOT_FOUND,
+        auth(method = "GET", path = "/status?x=1"),
+    )
+    checkEq(
+        "since param extracted",
+        "boot-7:42",
+        AdbControlProtocol.queryParam(
+            "/power-observations?since=boot-7:42", "since",
+        ),
+    )
+    checkEq(
+        "since param absent",
+        null,
+        AdbControlProtocol.queryParam("/power-observations", "since"),
+    )
+    checkEq(
+        "since param among others",
+        "boot-8:1",
+        AdbControlProtocol.queryParam(
+            "/power-observations?limit=5&since=boot-8:1", "since",
+        ),
     )
 
     // -- token comparison --

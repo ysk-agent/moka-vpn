@@ -73,6 +73,8 @@ import java.util.concurrent.atomic.AtomicInteger
 class AdbKeepaliveExtension(
     override val info: ExtensionInfo,
     private val underlyingNetwork: () -> Network?,
+    private val powerObservations: PowerObservationChannel =
+        PowerObservationChannel(),
 ) : VpnExtension, AdbControlActions {
 
     @Volatile private var appContext: Context? = null
@@ -291,6 +293,23 @@ class AdbKeepaliveExtension(
             500 to "error: SecurityException: ${e.message}\n"
         } catch (e: Exception) {
             lastControlError = "${e.javaClass.simpleName}: ${e.message}"
+            500 to "error: ${e.javaClass.simpleName}: ${e.message}\n"
+        }
+    }
+
+    /**
+     * Read-only power-log retrieval (§9.10). The log files belong
+     * to the power-observer extension; this endpoint only forwards
+     * through the manager-owned channel, so the coupling is one
+     * registered reader lambda — no file paths, no record format
+     * knowledge here. 500 while the observer is disabled.
+     */
+    override fun powerObservations(since: String?): Pair<Int, String> {
+        val reader = powerObservations.reader
+            ?: return 500 to "error: power observer not running\n"
+        return try {
+            reader(since)
+        } catch (e: Exception) {
             500 to "error: ${e.javaClass.simpleName}: ${e.message}\n"
         }
     }

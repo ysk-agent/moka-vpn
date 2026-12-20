@@ -29,13 +29,21 @@ interface AdbControlActions {
 
     /** The GET /status body (both toggle values + grant state). */
     fun statusBody(): String
+
+    /**
+     * GET /power-observations?since=<cursor> (v1.5.3, §9.10):
+     * read-only retrieval of the power observer's log, delegated
+     * through the manager-owned channel. Returns HTTP status and
+     * body; 500 when the observer is not running.
+     */
+    fun powerObservations(since: String?): Pair<Int, String>
 }
 
 /**
  * The ADB control endpoint's socket core (v1.3.0, DESIGN.md §9.7):
  * a deliberately tiny HTTP server on one bound address. Every
  * request runs through [AdbControlProtocol.authorize] — allowlist
- * AND token — before anything is dispatched; the three commands
+ * AND token — before anything is dispatched; the four commands
  * are the whole surface. Audit state (accepted count, denied
  * count, last accepted command) is kept here as counters for the
  * extension's status line, mirroring [ProxyServerCore].
@@ -171,6 +179,21 @@ class AdbControlServerCore(
                         "status", source ?: "unknown", System.currentTimeMillis(),
                     )
                     writeResponse(c, 200, actions.statusBody())
+                }
+                AdbControlProtocol.Decision.ALLOW_POWER_OBSERVATIONS -> {
+                    val since = AdbControlProtocol.queryParam(
+                        request.target, "since",
+                    )
+                    val (code, body) = actions.powerObservations(since)
+                    if (code == 200) {
+                        accepted.incrementAndGet()
+                        lastAccepted = AcceptedCommand(
+                            "power-observations",
+                            source ?: "unknown",
+                            System.currentTimeMillis(),
+                        )
+                    }
+                    writeResponse(c, code, body)
                 }
                 else -> {
                     denied.incrementAndGet()

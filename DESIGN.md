@@ -570,6 +570,8 @@ its guest supervisor restarts opencode serve.
   with the remote debug control endpoint (§9.7).
 - **Speed meter** (`speed-meter`, default off — it draws a
   persistent status-bar icon), added in v1.5.0: see §9.8.
+- **Power observer** (`power-observer`, default on — pure
+  observation like Health), added in v1.5.3: see §9.10.
 
 ### 9.5 State-divergence fix (also v1.0.0)
 
@@ -923,3 +925,89 @@ Three smaller changes ride in the same version, all in
   fixed. No control changed behaviour in the move: auth-key
   field, both DNS switches, every extension switch and status
   line, and the version display all work as before.
+
+### 9.10 Power observer extension (v1.5.3)
+
+The sixth built-in extension (`power-observer`, default on — pure
+observation, the Health precedent). It exists because one-shot
+batterystats windows cannot separate standby drain from
+background playback over real nights: the 2026-12-20
+investigation found screen/video/idle/audio dominating computed
+drain with background CPU negligible, but the screen-off figure
+(1098 mAh over 15h07) blended ~5 h of player wakelock/audio with
+true idle, and a dump only exists when someone pulls it. This
+extension keeps the continuous record instead: charge vs state,
+timestamped, sliceable after the fact.
+
+- **Sampling.** Own 60 s `scheduleWithFixedDelay` executor, like
+  Health and ADB keepalive — there is no shared tick to ride,
+  and coupling to Health would break when Health is toggled
+  off. NO wakelock and NO alarm: screen-off ticks happen only
+  when something else wakes the CPU, and the gaps are recorded
+  (wall clock + elapsed realtime in every record), never
+  forced. An observer that wakes the device would contaminate
+  the drain it measures.
+- **Records.** Samples are kept in memory; one JSONL record is
+  appended every 5 minutes and immediately on screen on/off and
+  plug/unplug transitions detected at tick granularity. Fields:
+  `ts`, `mono`, `boot_id` + `seq` (dedupe/cursor key),
+  `level`, `charge_uah` (BatteryManager charge counter, the key
+  field — metered µAh, unlike batterystats model estimates;
+  `cc_ok:false` flags an unsupported/coarse counter, with
+  level-based rates as the fallback), `current_ua` (raw; sign
+  convention is device-dependent), `status`, `plugged`,
+  `screen`, `brightness`(+mode), `audio`
+  (`AudioManager.isMusicActive` — the cheap playback-shaped
+  signal), `net` (underlying transport), optional `fg`
+  (below), optional `ev`, and interval aggregates
+  (`ticks`, `screen_on_s`, `audio_s`, `gap_s`, `interval_s`).
+  A tick gap over 120 s is counted as gap time, not attributed
+  to the previous sample's state. The shaping/aggregation/
+  rotation/cursor math is pure (`PowerObserverLogic`) with
+  plain-JVM tests in `tests/power-observer/`; the extension
+  class is the Android shell.
+- **Storage.** Daily JSONL files under
+  `filesDir/power-observer/YYYY-MM-DD.jsonl` (app-private; the
+  first file-writing extension). ~300 records/day ≈ 45–60
+  KB/day. Rotation on the write path: keep 14 days, hard cap
+  2 MB total, oldest first, today never deleted.
+  Open-append-close per record, no fsync — a lost tail on
+  crash/reboot is visible as a timestamp gap. I/O errors are
+  counted in the status line, never thrown into the host.
+- **Foreground package.** `PACKAGE_USAGE_STATS` is declared
+  (declaration grants nothing) and read only if the owner has
+  granted Usage access in Settings > Special access; until
+  then `fg` is absent from records and everything else works.
+  Queried at write time only. The status line names the
+  settings path, in the ADB-keepalive discoverability style;
+  the extension never prompts.
+- **Retrieval.** `GET /power-observations?since=<boot_id>:<seq>`
+  on the existing 8091 control endpoint — same tailnet bind,
+  same allowlist-then-token authorization, read-only. Response
+  is a meta JSON line (`count`, `more`, `cursor`,
+  `oldest_cursor` for retention-gap detection) followed by
+  record lines after the cursor, capped at 512 KB with `more`
+  signalling continuation. Coupling, stated plainly: the 8091
+  listener lives in the ADB keepalive extension, so retrieval
+  is available only while that extension is enabled and the
+  tunnel is Running. The least-coupled factoring available
+  without moving the listener: the observer owns the files and
+  registers a reader lambda into the manager-owned
+  `PowerObservationChannel` (the `HealthResults` pattern);
+  the endpoint forwards through it and answers 500 while the
+  observer is disabled. Extensions still never reference each
+  other, and no new socket, port, or token exists. The §9.7
+  separation invariant is unchanged: this route writes
+  nothing.
+- **Privacy.** The log is a usage diary (timestamps, screen
+  state, possibly foreground packages). It stays in
+  app-private storage and leaves the device only over the
+  owner's tailnet through the token+allowlist endpoint —
+  stated in the extension description in the UI.
+- **Status line.** Screen/charging/level, records written,
+  last record time, charge-counter health, usage-access
+  state, I/O error count.
+- **To validate on device at first deployment:** charge
+  counter support/resolution on moto g05, current-now sign,
+  tick behaviour in doze, and overnight idle rate against the
+  controlled background-idle window.

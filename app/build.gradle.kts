@@ -89,8 +89,8 @@ android {
         applicationId = "dev.moriya.vpn"
         minSdk = 29
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.5.2"
+        versionCode = 13
+        versionName = "1.5.3"
 
         // The gomobile AAR carries libgojni.so for four ABIs (~135 MB
         // total; the first CI APK was 138 MB). All target devices
